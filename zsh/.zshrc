@@ -59,9 +59,11 @@ alias enable_avahi="sudo systemctl enable avahi-daemon.service & sudo systemctl 
 alias rm_horphans="sudo pacman -Rns $(pacman -Qtdq)"
 alias git_ssh_school="git remote set-url origin git@github_school:LupFede/"
 alias git_ssh_work="git remote set-url origin git@github_work:FedeLupianez/"
-alias gs="git status"
+alias gs="git status --short"
 alias gc="git commit -m "
 alias ga="git add "
+alias gd="git diff ."
+alias gpu="git pull"
 
 bindkey '^H' backward-kill-word
 
@@ -123,3 +125,10 @@ function db_ssh(){
 
 # bun completions
 [ -s "/home/fede/.bun/_bun" ] && source "/home/fede/.bun/_bun"
+
+export PATH=$PATH:/usr/local/go/bin
+export PATH="$PATH:$(go env GOPATH)/bin"
+
+# Pi
+export PATH="/home/fede/.pi/agent/bin:$PATH"
+export PATH="${HOME}/.local/bin":${PATH}

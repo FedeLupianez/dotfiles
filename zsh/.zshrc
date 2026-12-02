@@ -2,6 +2,11 @@ DISABLE_AUTO_UPDATE="true"
 export ZSH="$HOME/.oh-my-zsh"
 ZSH_THEME="jovial"
 
+# ⚡ Disable vi-mode cursor shape changes (we force block in kitty)
+typeset -g VI_MODE_SET_CURSOR=false
+# Neuter vi-mode's cursor function entirely
+function _vi-mode-set-cursor-shape-for-keymap() { return 0; }
+
 # ⚡ Plugins
 plugins=(
   git
@@ -10,6 +15,17 @@ plugins=(
   # zsh-syntax-highlighting
 )
 source $ZSH/oh-my-zsh.sh
+
+# ─────────────────────────────────────
+# Kitty cursor fix: force steady block on EVERY prompt
+# ─────────────────────────────────────
+if [[ $TERM == "xterm-kitty" || $TERM == "xterm-256color" ]]; then
+  # Initial set
+  printf '\e[2 q'
+  # Reset before each prompt (covers vi-mode, plugins, etc.)
+  function _kitty_force_block_cursor() { printf '\e[2 q'; }
+  precmd_functions+=(_kitty_force_block_cursor)
+fi
 
 # =========================
 # ⚡ Lazy loading helpers
@@ -51,7 +67,8 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 # ⚡ Aliases
 # =========================
 
-alias ls="exa --icons --oneline"
+alias ls="lsd --oneline"
+alias ll="lsd --all --online"
 alias cat="bat"
 alias enable_bluetooth="sudo systemctl enable bluetooth.service"
 alias enable_cups="sudo systemctl enable cups.service & sudo systemctl enable cups.socket"
@@ -80,47 +97,6 @@ copyfile() {
 
     wl-copy < "$1"
     echo "file copied"
-}
-
-# =========================
-# ⚡ Funciones
-# =========================
-#
-
-
-function db_ssh(){
-    local profile="${1:-dev}"
-    local tool="${2:-nvim}"
-    local local_port="${3:-3307}"
-
-    . ~/.config/db_ssh_config.sh
-    local remote_host=${(P)${:-${profile}_ssh_host}}
-    local remote_port=${(P)${:-${profile}_ssh_port}}
-    local ssh_user=${(P)${:-${profile}_ssh_user}}
-    local ssh_password=${(P)${:-${profile}_ssh_password}}
-
-    local db_user=${(P)${:-${profile}_db_user}}
-    local db_password=${(P)${:-${profile}_db_password}}
-    local db_name=${(P)${:-${profile}_db_name}}
-    # ssh "$ssh_user@$remote_host"
-    sshpass -p "$ssh_password" ssh -N \
-        -o ExitOnForwardFailure=yes \
-        -L "$local_port:127.0.0.1:$remote_port" \
-        "$ssh_user@$remote_host" &
-    local ssh_pid=$!
-
-    sleep 2
-    echo "Tunnel activo en 127.0.0.1:$local_port (pid $ssh_pid)"
-    if [[ $tool == "nvim" ]]; then 
-        nvim -c "DBUI"
-    else
-        mycli --host 127.0.0.1 --port "$local_port" --user "$db_user" --pass "$db_password" "$db_name"
-    fi
-
-    kill $ssh_pid 2>/dev/null
-    wait $ssh_pid 2>/dev/null
-    trap - EXIT INT TERM
-    echo "Tunnel cerrado"
 }
 
 # bun completions

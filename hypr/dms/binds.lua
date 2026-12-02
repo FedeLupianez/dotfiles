@@ -1,7 +1,7 @@
 -- DMS default keybinds (Hyprland 0.55+ Lua)
 
 -- === Application Launchers ===
-hl.bind("ALT + Less", hl.dsp.exec_cmd("alacritty"))
+hl.bind("ALT + Less", hl.dsp.exec_cmd("kitty"))
 hl.bind("ALT + space", hl.dsp.exec_cmd("dms ipc call spotlight toggle"))
 hl.bind("ALT + space", hl.dsp.exec_cmd("dms ipc call spotlight-bar toggle"))
 hl.bind("ALT + V", hl.dsp.exec_cmd("dms ipc call clipboard toggle"))

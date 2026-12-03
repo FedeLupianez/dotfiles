@@ -103,7 +103,7 @@ typeset -gA JOVIAL_PALETTE=(
     root '%B%F{203}'
 
     # current work dir path
-    path '%B%F{red}%}'
+    path '%B%F{red}'
 
     # git status info (dirty or clean / rebase / merge / cherry-pick)
     git '%F{red}'
@@ -134,13 +134,13 @@ typeset -gA JOVIAL_PALETTE=(
     error '%F{red}'
 )
 
-# parts dispaly order from left to right of jovial theme at the first line 
+# parts display order from left to right of jovial theme at the first line 
 typeset -ga JOVIAL_PROMPT_ORDER=( host user path dev-env git-info )
 
 # prompt parts priority from high to low, for `responsive design`.
-# decide whether to still keep dispaly while terminal width is no enough;
+# decide whether to still keep display while terminal width is no enough;
 #
-# the highest priority element will always keep dispaly;
+# the highest priority element will always keep display;
 # `current-time` will always auto detect rest spaces, it's lowest priority
 typeset -ga JOVIAL_PROMPT_PRIORITY=(
     path
@@ -209,7 +209,7 @@ typeset -gA JOVIAL_AFFIXES=(
     ## compatible with macOS Catalina default zsh
     #
     ## !!! NOTE: note that the "empty space" in this regexp at the beginning is not a common "space",
-    ## it is the ANSI escape ESC char ("\e") which is cannot wirte as literal in there
+    ## it is the ANSI escape ESC char ("\e") which is cannot write as literal in there
     local unstyle_regex="\[[0-9;]*[a-zA-Z]"
 
     # inspired by zsh builtin regexp-replace
@@ -223,7 +223,7 @@ typeset -gA JOVIAL_AFFIXES=(
 
     while [[ -n ${str} ]]; do
         if [[ ${str} =~ ${unstyle_regex} ]]; then
-            # append initial part and subsituted match
+            # append initial part and substituted match
             unstyled+=${str[1,MBEGIN-1]}
             # truncate remaining string
             str=${str[MEND+1,-1]}
@@ -258,12 +258,16 @@ typeset -gA JOVIAL_AFFIXES=(
         return 1
     fi
 
-    while [[ ${parent_path} != "/" && ${current_path} != "${HOME}" ]]; do
+    while true; do
         if [[ -e ${current_path}/${target} ]]; then
             if ${whether_output}; then
                 echo "${current_path}";
             fi
             return 0
+        fi
+        # stop after checking $HOME or / (never search above $HOME)
+        if [[ ${current_path} == "/" || ${current_path} == "${HOME}" ]]; then
+            return 1
         fi
         current_path="${parent_path}"
 
@@ -275,7 +279,6 @@ typeset -gA JOVIAL_AFFIXES=(
             return 1
         fi
     done
-    return 1
 }
 
 
@@ -300,7 +303,7 @@ typeset -gA jovial_async_callbacks=()
     local handler=$2
     local callback=$3
 
-    # if job is running, donot run again
+    # if job is running, do not run again
     # by believe all zpty job will clear itself by trigger in callback
     # it's an alternative to`zpty -t ${job_name}`
     # because zpty test job done not means the job cleared, they cannot create again
@@ -310,7 +313,7 @@ typeset -gA jovial_async_callbacks=()
 
     # async run as non-blocking output subprocess in zpty
     zpty -b ${job_name} @jov.zpty-worker ${handler}
-    # REPLY a file-descriptor which was opened by the lost zpty job 
+    # REPLY a file-descriptor which was opened by the spawned zpty job 
     local -i fd=${REPLY}
 
     jovial_async_jobs[${job_name}]=${fd}
@@ -402,6 +405,7 @@ add-zsh-hook chpwd @jov.chpwd-git-dir-hook
 
 
 typeset -gi jovial_prompt_run_count=0
+typeset -g jovial_dev_env_key=''
 
 # jovial prompt element value
 typeset -gA jovial_parts=() jovial_part_lengths=()
@@ -598,7 +602,7 @@ typeset -gA jovial_affix_lengths=()
     local previous_line="\e[1F"
     local next_line="\e[1E"
     local new_line="\n"
-    # use `%{ %}` wrapper to aviod ANSI cause eat previous line after prompt rerender (zle reset-prompt)
+    # use `%{ %}` wrapper to avoid ANSI cause eat previous line after prompt rerender (zle reset-prompt)
     local cursor_col="%{\e[${align_site}G%}"
     local result="${previous_line}${cursor_col}${str}"
 
@@ -791,6 +795,20 @@ typeset -ga JOVIAL_DEV_ENV_DETECT_FUNCS=(
     fi
 
     @jov.infer-prompt-rerender ${has_changed}
+}
+
+
+@jov.refresh-dev-env() {
+    local current_key="${PWD}|${VIRTUAL_ENV}|${CONDA_DEFAULT_ENV}"
+
+    if [[ ${current_key} != ${jovial_dev_env_key} ]] && [[ -z ${jovial_async_jobs[dev-env]} ]]; then
+        jovial_dev_env_key="${current_key}"
+        @jov.async-dev-env-detect
+    else
+        # restore from previous
+        jovial_parts[dev-env]="${jovial_previous_parts[dev-env]}"
+        jovial_part_lengths[dev-env]="${jovial_previous_lengths[dev-env]}"
+    fi
 }
 
 
@@ -987,7 +1005,7 @@ typeset -gi jovial_exec_timestamp=0
 add-zsh-hook preexec @jov.exec-timestamp
 
 @jov.set-margin-line() {
-    # donot print empty line if terminal height less than 12 lines when prompt initial load
+    # do not print empty line if terminal height less than 12 lines when prompt initial load
     if (( jovial_prompt_run_count == 1 )) && (( LINES <= 12 )); then
         return
     fi
@@ -1015,8 +1033,9 @@ add-zsh-hook preexec @jov.exec-timestamp
         exec {dev_env_fd}<> <(@jov.dev-env-detect)
         @jov.sync-git-check
         @jov.sync-dev-env-detect ${dev_env_fd}
+        jovial_dev_env_key="${PWD}|${VIRTUAL_ENV}|${CONDA_DEFAULT_ENV}"
     else
-        @jov.async-dev-env-detect
+        @jov.refresh-dev-env
         @jov.async-git-check
     fi
 
@@ -1051,6 +1070,7 @@ add-zsh-hook precmd @jov.prompt-prepare
     # keep padding 1 space from left path to end or right part
     local -i total_length=$(( 1 + ${#JOVIAL_SYMBOL[corner.top]} ))
 
+    local prompt_has_parts=false
     local key=''
     for key in ${JOVIAL_PROMPT_PRIORITY[@]}; do
         local -i part_length=${jovial_part_lengths[${key}]}
@@ -1070,11 +1090,11 @@ add-zsh-hook precmd @jov.prompt-prepare
                     continue
                 fi
             fi
-        elif (( total_length + part_length > COLUMNS )) && [[ ${prompt_is_emtpy} == false ]] ; then
+        elif (( total_length + part_length > COLUMNS )) && [[ ${prompt_has_parts} == true ]] ; then
             break
         fi
         
-        prompt_is_emtpy=false
+        prompt_has_parts=true
 
         total_length+=${part_length}
         prompts[${key}]="${sgr_reset}${prompt_part}"

@@ -93,6 +93,7 @@ alias git_ssh_work="git remote set-url origin git@github_work:FedeLupianez/"
 alias gs="git status --short"
 gc() { git commit -m "$*"; }
 alias ga="git add "
+alias gp="git push"
 alias gd="git diff ."
 alias gpu="git pull"
 
